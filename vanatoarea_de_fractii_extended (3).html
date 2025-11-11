@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Vânătoarea de fracții — Varianta extinsă</title>
+  <style>
+    :root{--bg:#f7fbff;--card:#ffffff;--accent:#2563eb;--good:#16a34a;--bad:#dc2626}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial; background:var(--bg); margin:0; padding:24px; color:#0f172a}
+    .wrap{max-width:1100px;margin:0 auto}
+    header{display:flex;align-items:center;gap:16px}
+    h1{font-size:1.6rem;margin:0}
+    .controls{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+    .btn{background:var(--accent);color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+    .btn.secondary{background:#e2e8f0;color:#0f172a}
+    .board{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
+    .panel{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.06)}
+    .left,.right{min-height:320px}
+    .items{display:flex;flex-wrap:wrap;gap:10px}
+    .card{width:140px;height:110px;border:2px dashed rgba(15,23,42,0.08);border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(255,255,255,0.9),transparent);padding:8px;cursor:grab}
+    .draggable{touch-action:none}
+    .fraction{font-size:1.2rem;font-weight:600}
+    .slot{width:160px;height:120px;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.9),transparent);display:flex;align-items:center;justify-content:center;border:3px solid rgba(15,23,42,0.06)}
+    .slot.highlight{box-shadow:0 6px 14px rgba(37,99,235,0.12);border-color:var(--accent)}
+    .feedback{margin-top:12px;min-height:28px}
+    .feedback.ok{color:var(--good)}
+    .feedback.err{color:var(--bad)}
+    .hud{display:flex;gap:12px;align-items:center;margin-top:12px}
+    .badge{background:#eef2ff;padding:6px 10px;border-radius:999px;font-weight:600}
+    .small{font-size:0.85rem;color:#475569}
+    footer{margin-top:18px;font-size:0.85rem;color:#475569}
+    /* responsive */
+    @media (max-width:900px){
+      .board{grid-template-columns:1fr}
+      .card{width:120px;height:90px}
+      .slot{width:130px;height:100px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" role="main">
+    <header>
+      <div>
+        <h1>Vânătoarea de fracții — <span class="small">Varianta extinsă</span></h1>
+        <div class="small">Potrivire, niveluri, scor și exerciții de comparare — pentru clasa a III-a</div>
+      </div>
+    </header>
+
+    <section class="controls">
+      <button class="btn" id="startBtn">Pornește jocul</button>
+      <button class="btn secondary" id="nextLevelBtn">Nivel următor</button>
+      <button class="btn secondary" id="resetBtn">Resetează nivel</button>
+
+      <label class="small" style="margin-left:12px">Nivel: <strong id="levelLabel">—</strong></label>
+      <div class="hud">
+        <div class="badge">Scor: <span id="score">0</span></div>
+        <div class="badge">Timp: <span id="timer">00:00</span></div>
+      </div>
+    </section>
+
+    <div class="board" aria-live="polite">
+      <div class="panel left" id="leftPanel">
+        <h3 class="small">Imagini (trage pe dreapta)</h3>
+        <div id="imageArea" class="items" aria-label="Imagini fracții"></div>
+      </div>
+
+      <div class="panel right" id="rightPanel">
+        <h3 class="small">Fracții (trage peste imagine)</h3>
+        <div id="fractionArea" class="items" aria-label="Fracții disponibile"></div>
+      </div>
+    </div>
+
+    <div class="feedback" id="feedback" aria-live="assertive"></div>
+
+    <footer>
+      <div><strong>Instrucțiuni pentru profesor:</strong> Deschide fișierul HTML în browser (offline). Poți modifica ușor setările și nivelele în variabila `LEVELS` din partea de sus a codului. Fiecare nivel conține un set de perechi imagine ↔ fracție; jocul creează și un mini-exercițiu de comparare când treceți la nivelul următor.</div>
+    </footer>
+  </div>
+
+  <script>
+    /********************************************/
+    /*           DATELE JOCULUI (personaliz)     */
+    /********************************************/
+    // Definește nivelele jocului. Fiecare obiect are o listă de perechi {id, svg, fraction}.
+    // SVG-urile sunt simple și vectoriale — nu ai nevoie de fișiere externe.
+
+    const LEVELS = [
+      {
+        name: 'Introducere (½, ¼, ⅓)',
+        pairs: [
+          {id:'a1', svg: svgCircleFraction(2,1), fraction:'1/2'},
+          {id:'a2', svg: svgRectFraction(4,1), fraction:'1/4'},
+          {id:'a3', svg: svgCircleFraction(3,1), fraction:'1/3'}
+        ],
+        compareExercise: {question:'Care este mai mare: 1/2 sau 1/3?', correct:'1/2'}
+      },
+      {
+        name: 'Intermediar (½, ¾, ⅔, ¼)',
+        pairs: [
+          {id:'b1', svg: svgPizza(4,2), fraction:'2/4'},
+          {id:'b2', svg: svgRectFraction(3,2), fraction:'2/3'},
+          {id:'b3', svg: svgCircleFraction(4,3), fraction:'3/4'},
+          {id:'b4', svg: svgRectFraction(4,1), fraction:'1/4'}
+        ],
+        compareExercise: {question:'Care este mai mică: 1/4 sau 2/4?', correct:'1/4'}
+      },
+      {
+        name: 'Avansat (comparații și echivalențe)',
+        pairs: [
+          {id:'c1', svg: svgRectFraction(6,3), fraction:'3/6'},
+          {id:'c2', svg: svgCircleFraction(2,1), fraction:'1/2'},
+          {id:'c3', svg: svgPizza(8,6), fraction:'6/8'},
+          {id:'c4', svg: svgRectFraction(5,2), fraction:'2/5'}
+        ],
+        compareExercise: {question:'Ce fracție este echivalentă cu 1/2: 3/6 sau 2/5?', correct:'3/6'}
+      }
+    ];
+
+    /********************************************/
+    /*        FUNCTII AJUTĂTOARE (SVG)          */
+    /********************************************/
+    function svgCircleFraction(parts, colored){
+      // returns an SVG string: circle divided in `parts`, with `colored` sectors filled
+      const r=48; const cx=60; const cy=60; let path='';
+      for(let i=0;i<parts;i++){
+        const a1=(i/parts)*Math.PI*2 - Math.PI/2;
+        const a2=((i+1)/parts)*Math.PI*2 - Math.PI/2;
+        const x1=cx + r*Math.cos(a1); const y1=cy + r*Math.sin(a1);
+        const x2=cx + r*Math.cos(a2); const y2=cy + r*Math.sin(a2);
+        // large-arc-flag
+        const laf = (a2-a1)>Math.PI?1:0;
+        const d = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${laf} 1 ${x2} ${y2} Z`;
+        path += `<path d='${d}' fill='${i<colored?"#2563eb":"#e6eefb"}' stroke='#0f172a' stroke-opacity='0.06'></path>`;
+      }
+      return `<svg viewBox='0 0 120 120' width='120' height='120' aria-hidden='true'>${path}</svg>`;
+    }
+
+    function svgRectFraction(parts, colored){
+      const w=120,h=60; const cell = w/parts; let rects='';
+      for(let i=0;i<parts;i++){
+        rects += `<rect x='${i*cell}' y='0' width='${cell}' height='${h}' fill='${i<colored?"#2563eb":"#e6eefb"}' stroke='#0f172a' stroke-opacity='0.06'></rect>`;
+      }
+      return `<svg viewBox='0 0 120 60' width='120' height='60' aria-hidden='true'>${rects}</svg>`;
+    }
+
+    function svgPizza(parts, colored){
+      // same as circle but with a different palette
+      return svgCircleFraction(parts,colored);
+    }
+
+    /********************************************/
+    /*             ELEMENTE UI                  */
+    /********************************************/
+    const imageArea = document.getElementById('imageArea');
+    const fractionArea = document.getElementById('fractionArea');
+    const feedbackEl = document.getElementById('feedback');
+    const scoreEl = document.getElementById('score');
+    const timerEl = document.getElementById('timer');
+    const levelLabel = document.getElementById('levelLabel');
+
+    let currentLevel = 0; let score = 0; let timerInterval = null; let seconds = 0;
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('resetBtn').addEventListener('click', ()=>{loadLevel(currentLevel)});
+    document.getElementById('nextLevelBtn').addEventListener('click', ()=>{advanceLevel()});
+
+    function startTimer(){
+      clearInterval(timerInterval); seconds=0; updateTimer();
+      timerInterval = setInterval(()=>{seconds++; updateTimer();},1000);
+    }
+    function stopTimer(){ clearInterval(timerInterval); }
+    function updateTimer(){ const mm = String(Math.floor(seconds/60)).padStart(2,'0'); const ss = String(seconds%60).padStart(2,'0'); timerEl.textContent = `${mm}:${ss}` }
+
+    function startGame(){ currentLevel = 0; score = 0; scoreEl.textContent = score; loadLevel(0); startTimer(); }
+
+    function loadLevel(l){
+      clearArea(); feedback('',''); levelLabel.textContent = LEVELS[l].name; scrambleAndRender(LEVELS[l]);
+    }
+
+    function advanceLevel(){
+      stopTimer(); // stop while teacher reads compare exercise
+      const cmp = LEVELS[currentLevel].compareExercise;
+      const ans = prompt(cmp.question + '\nScrie fracția (ex: 1/2)');
+      if(ans && ans.trim()===cmp.correct){ alert('Corect!'); score += 5; }
+      else { alert('Răspuns corect: ' + cmp.correct); }
+      scoreEl.textContent = score;
+      // go to next level if exists
+      if(currentLevel < LEVELS.length-1){ currentLevel++; loadLevel(currentLevel); startTimer(); }
+      else{ alert('Ai terminat toate nivelele! Scor final: ' + score); }
+    }
+
+    function clearArea(){ imageArea.innerHTML=''; fractionArea.innerHTML=''; }
+
+    function scrambleAndRender(level){
+      // create copies of pairs and shuffle
+      const pairs = level.pairs.map(p=>Object.assign({},p));
+      const images = shuffle(pairs.slice());
+      const fractions = shuffle(pairs.slice());
+
+      // render images as slots (drop targets)
+      images.forEach(p=>{
+        const slot = document.createElement('div'); slot.className='slot'; slot.dataset.id = p.id; slot.setAttribute('aria-label','Slot imagine');
+        slot.innerHTML = `<div style='text-align:center'>${p.svg}<div class='small'>Alege fracția corectă</div></div>`;
+        imageArea.appendChild(slot);
+      });
+
+      // render fraction draggable cards
+      fractions.forEach(p=>{
+        const card = document.createElement('div'); card.className='card draggable'; card.dataset.id = p.id; card.setAttribute('draggable','true');
+        card.innerHTML = `<div style='text-align:center'><div class='fraction'>${p.fraction}</div></div>`;
+        fractionArea.appendChild(card);
+      });
+
+      // make interactive
+      makeDragAndDrop();
+    }
+
+    function makeDragAndDrop(){
+      const draggables = document.querySelectorAll('.draggable');
+      const slots = document.querySelectorAll('.slot');
+      let dragged = null;
+
+      draggables.forEach(d=>{
+        d.addEventListener('dragstart', e=>{ dragged = d; d.style.opacity='0.6'; });
+        d.addEventListener('dragend', e=>{ dragged = null; d.style.opacity='1'; });
+        // touch support: emulate drag on touchstart
+        d.addEventListener('touchstart', touchStart, {passive:true});
+      });
+
+      function touchStart(e){
+        const t = e.currentTarget; // show a simple alert for touch users and let them tap a slot
+        feedback('Folosește același card: atinge fracția, apoi atinge imaginea unde vrei să o potrivești.','');
+        // set up one-time handlers
+        const onFractionTap = (ev)=>{
+          const frac = ev.currentTarget; const id = frac.dataset.id;
+          // now wait for a tap on slot
+          slots.forEach(s=>s.addEventListener('touchstart', onSlotTap, {once:true}));
+          function onSlotTap(ev2){ const slot = ev2.currentTarget; attemptMatch(id, slot.dataset.id, frac, slot); }
+        };
+        t.addEventListener('touchend', onFractionTap, {once:true});
+      }
+
+      slots.forEach(s=>{
+        s.addEventListener('dragover', e=>{ e.preventDefault(); s.classList.add('highlight'); });
+        s.addEventListener('dragleave', e=>{ s.classList.remove('highlight'); });
+        s.addEventListener('drop', e=>{ e.preventDefault(); s.classList.remove('highlight'); if(dragged) attemptMatch(dragged.dataset.id, s.dataset.id, dragged, s); });
+      });
+
+      function attemptMatch(dId, sId, cardEl, slotEl){
+        // find the correct pair: check fraction text of card against data from LEVELS
+        const level = LEVELS[currentLevel];
+        const cardFraction = cardEl.querySelector('.fraction').textContent.trim();
+        const target = level.pairs.find(p=>p.id===sId);
+        if(!target){ feedback('Slot incorect.','err'); return; }
+        // normalize: accept 2/4 and 1/2 as equal? We'll compare numeric values
+        const vCard = toValue(cardFraction); const vTarget = toValue(target.fraction);
+        if(Math.abs(vCard - vTarget) < 1e-6){
+          // correct
+          score += 2; scoreEl.textContent = score;
+          // place fraction into slot visually and remove draggable
+          slotEl.innerHTML = `<div style='text-align:center'>${target.svg}<div class='small'>${cardFraction}</div></div>`;
+          cardEl.remove();
+          feedback('🎉 Corect — ' + cardFraction + ' = ' + target.fraction + '!','ok');
+          // check level complete
+          if(document.querySelectorAll('.card').length===0){ feedback('Nivel terminat! Apasă "Nivel următor" pentru exercițiul de comparare.','ok'); stopTimer(); }
+        } else {
+          // incorrect
+          score = Math.max(0, score-1); scoreEl.textContent = score;
+          feedback('Mai încearcă — nu este corect pentru această imagine.','err');
+        }
+      }
+
+      function toValue(fr){ // accepts strings like '1/2' or '2/4'
+        if(!fr) return NaN; const parts = fr.split('/').map(x=>parseFloat(x)); if(parts.length!==2) return NaN; return parts[0]/parts[1];
+      }
+    }
+
+    function feedback(msg, type=''){
+      feedbackEl.textContent = msg;
+      feedbackEl.className = 'feedback ' + (type==='ok'?'ok':type==='err'?'err':'');
+    }
+
+    function shuffle(arr){
+      for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]] }
+      return arr;
+    }
+
+    // initial state: disable next level until start
+    document.getElementById('nextLevelBtn').disabled = false;
+    // load nothing until teacher starts
+
+    // Accessibility: keyboard shortcuts
+    window.addEventListener('keydown',(e)=>{
+      if(e.key==='F2') startGame();
+      if(e.key==='F3') advanceLevel();
+    });
+
+    // Helpful: expose LEVELS to console for teachers to edit live
+    window.VANATOAREA_LEVELS = LEVELS;
+  </script>
+</body>
+</html>
